@@ -1,0 +1,67 @@
+name: Pilot CI
+run-name: Pilot acceptance · ${{ github.event.pull_request.head.sha }}
+
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pilot-ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    name: acceptance
+    if: >-
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      startsWith(github.head_ref, 'ai/issue-') &&
+      contains(github.event.pull_request.labels.*.name, 'ci-run') &&
+      (github.event.action == 'synchronize' || github.event.label.name == 'ci-run')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    env:
+      BRANCH_NAME: ${{ github.head_ref }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check pilot branch and event revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH_NAME" =~ ^ai/issue-[1-9][0-9]*$ ]]
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+
+      - name: Check out the recorded PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the trusted baseline and isolate candidate data
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
+          if ! git diff --no-ext-diff --no-textconv --quiet "$BASE_SHA" "$HEAD_SHA" -- . ':(exclude)site/result.json'; then
+            echo "Candidate changed a file outside site/result.json"
+            exit 1
+          fi
+          test "$(git ls-tree --format='%(objectmode) %(objecttype)' "$HEAD_SHA" -- site/result.json)" = '100644 blob'
+          test "$(git cat-file -s "$HEAD_SHA:site/result.json")" -le 4096
+          check_dir="$RUNNER_TEMP/pilot-check"
+          mkdir -p "$check_dir/tests" "$check_dir/fixtures" "$check_dir/site"
+          git show "$BASE_SHA:tests/check.py" > "$check_dir/tests/check.py"
+          git show "$BASE_SHA:fixtures/ci-batch.json" > "$check_dir/fixtures/ci-batch.json"
+          git show "$HEAD_SHA:site/result.json" > "$check_dir/site/result.json"
+
+      - name: Validate the result against the complete batch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I "$RUNNER_TEMP/pilot-check/tests/check.py" --ci

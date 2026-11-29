@@ -1,0 +1,30 @@
+name: Synthetic approval test
+run-name: Synthetic approval for issue ${{ inputs.issue }} and PR ${{ inputs.pr }} at ${{ inputs.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "Issue number"
+        type: number
+        required: true
+      pr:
+        description: "Open pull request number"
+        type: number
+        required: true
+      sha:
+        description: "Full candidate commit"
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  check-approval:
+    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner }}
+    environment: synthetic-approval-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - name: Record approval of the synthetic check
+        run: echo 'The synthetic approval check was authorized.'
