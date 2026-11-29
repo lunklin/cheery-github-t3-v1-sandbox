@@ -2,7 +2,8 @@
   "sample": "T3-SAMPLE-01",
   "values": [
     2,
-    3
+    3,
+    7
   ],
-  "total": 5
+  "total": 12
 }
