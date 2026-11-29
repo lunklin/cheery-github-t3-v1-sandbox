@@ -1,1 +1,9 @@
-{"sample":"BASELINE","values":[2,3],"total":0}
+{
+  "sample": "T3-SAMPLE-01",
+  "values": [
+    2,
+    3,
+    7
+  ],
+  "total": 12
+}
